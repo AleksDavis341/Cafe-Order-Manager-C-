@@ -1,6 +1,6 @@
 public class CartItem
 {
-    public string name { get; set; }
-    public int quantity { get; set; }
-    public decimal price { get; set; }
+    public required string Name { get; set; }
+    public int Quantity { get; set; }
+    public decimal Price { get; set; }
 }

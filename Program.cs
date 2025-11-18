@@ -3,11 +3,18 @@ using System.Configuration.Assemblies;
 using System.Numerics;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
+using System.Runtime.ConstrainedExecution;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+
 class Program
 {
     static List<CartItem> cart = new List<CartItem>();
+    static decimal student10 = 0.90m;
+    static bool discountUsed = false;
+    static decimal taxRate = 0.095m;
+    static string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    static string filepath = Path.Combine(documentsPath, "CoolBeansCart.json");
     static void Main()
     {
         LoadCartFromFile();
@@ -22,7 +29,7 @@ class Program
                 case 1:
                     CartItem newItem = AddItemMenu();
                     cart.Add(newItem);
-                    System.Console.WriteLine($"{newItem.quantity} x {newItem.name} added @ {newItem.price} each");
+                    System.Console.WriteLine($"{newItem.Quantity} x {newItem.Name} added @ {newItem.Price} each");
                     Pause();
                     break;
                 case 2:
@@ -34,7 +41,7 @@ class Program
                     Pause();
                     break;
                 case 4:
-                    System.Console.WriteLine("We're still working on that one. Come back at a later date.");
+                    Checkout();
                     Pause();
                     break;
                 case 5:
@@ -59,27 +66,30 @@ class Program
 
     static int MainMenu()
     {
-        WelcomeBanner();
-        System.Console.WriteLine("1. Add Item");
-        System.Console.WriteLine("2. View Cart");
-        System.Console.WriteLine("3. Remove Item");
-        System.Console.WriteLine("4. Checkout");
-        System.Console.WriteLine("5. Quit");
-        System.Console.Write("Please enter a number from 1-5: ");
+        while (true)
+        {
+            WelcomeBanner();
+            System.Console.WriteLine("1. Add Item");
+            System.Console.WriteLine("2. View Cart");
+            System.Console.WriteLine("3. Remove Item");
+            System.Console.WriteLine("4. Checkout");
+            System.Console.WriteLine("5. Quit");
+            System.Console.Write("Please enter a number from 1-5: ");
 
-        string? mainMenuInput = System.Console.ReadLine();
-        System.Console.WriteLine("");
-        if (int.TryParse(mainMenuInput, out int inputAsInt) && inputAsInt >= 1 && inputAsInt <= 5)
-        {
-            return inputAsInt;
+            string? mainMenuInput = System.Console.ReadLine();
+            System.Console.WriteLine("");
+            if (int.TryParse(mainMenuInput, out int inputAsInt) && inputAsInt >= 1 && inputAsInt <= 5)
+            {
+                Console.Clear();
+                return inputAsInt;
+            }
+            else
+            {
+                System.Console.WriteLine("Please select a valid option.");
+                Pause();
+                Console.Clear();
+            }
         }
-        else
-        {
-            System.Console.WriteLine("Please enter a valid number.");
-            return MainMenu();
-        }
-        //I need to fix this 
-        throw new System.InvalidOperationException("Unreachable");
     }
     static void Pause()
     {
@@ -87,9 +97,6 @@ class Program
         System.Console.ReadLine();
     }
 
-    /* 
-    Sanitize input to a first letter capitalized form
-    */
     static CartItem AddItemMenu()
     {
         System.Console.WriteLine("========= Add an Item ==========");
@@ -132,21 +139,21 @@ class Program
         }
 
         System.Console.WriteLine($"You have added {quantity} x {name} @ ${price}");
-        return new CartItem { name = name, quantity = quantity, price = price };
+        return new CartItem { Name = name, Quantity = quantity, Price = price };
     }
     static decimal ComputeItemTotal()
     {
         decimal total = 0;
         foreach (CartItem item in cart)
         {
-            decimal itemTotal = item.quantity * item.price;
+            decimal itemTotal = item.Quantity * item.Price;
             total += itemTotal;
         }
         return total;
     }
     static void ViewCart()
     {
-        if (cart.Count == 0)
+        if (cart.Count <= 0)
         {
             System.Console.WriteLine("Your cart is empty!");
         }
@@ -155,24 +162,23 @@ class Program
             System.Console.WriteLine("========= Your Cart ==========");
             foreach (CartItem item in cart)
             {
-                System.Console.WriteLine($"You have {item.quantity} x {item.name} @ ${item.price} each");
+                System.Console.WriteLine($"You have {item.Quantity} x {item.Name} @ ${item.Price} each");
             }
             System.Console.WriteLine("==============================");
             System.Console.WriteLine($"Cart Subtotal: {ComputeItemTotal():C}");
+            MostExpensiveItem();
+            AverageOfCart();
+            System.Console.WriteLine("");
         }
     }
     static void SaveCartToFile()
     {
-        string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        string filepath = Path.Combine(documentsPath, "CoolBeansCart.json");
         string json = JsonSerializer.Serialize(cart, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(filepath, json);
         System.Console.WriteLine("Cart saved. Thank you for using Cafe Order Manager!");
     }
     static void LoadCartFromFile()
     {
-        string documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        string filepath = Path.Combine(documentsPath, "CoolBeansCart.json");
         if (File.Exists(filepath))
         {
             string json = File.ReadAllText(filepath);
@@ -188,10 +194,10 @@ class Program
     {
         for (int i = 0; i < cart.Count; i++)
         {
-            if (cart[i].name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (cart[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             {
-                cart[i].quantity -= 1;
-                if (cart[i].quantity <= 0)
+                cart[i].Quantity -= 1;
+                if (cart[i].Quantity <= 0)
                 {
                     cart.RemoveAt(i);
                     System.Console.WriteLine($"{name} removed from cart.");
@@ -199,7 +205,7 @@ class Program
                 }
                 else
                 {
-                    System.Console.WriteLine($"1 {cart[i].name} removed. There are {cart[i].quantity} x {cart[i].name} remaining");
+                    System.Console.WriteLine($"1 {cart[i].Name} removed. There are {cart[i].Quantity} x {cart[i].Name} remaining");
                 }
                 return;
             }
@@ -220,12 +226,17 @@ class Program
                 System.Console.WriteLine("========= Your Cart ==========");
                 foreach (CartItem item in cart)
                 {
-                    System.Console.WriteLine($"You have {item.quantity} x {item.name} @ ${item.price} each");
+                    System.Console.WriteLine($"You have {item.Quantity} x {item.Name} @ ${item.Price} each");
                 }
                 System.Console.WriteLine("==============================");
                 System.Console.WriteLine($"Cart Subtotal: {ComputeItemTotal():C}");
                 System.Console.Write("Type an item to remove or type \"Back\" to return to menu: ");
                 string? name = System.Console.ReadLine();
+                while (string.IsNullOrWhiteSpace(name))
+                {
+                    System.Console.WriteLine("Name cannot be empty, please try again. ");
+                    name = System.Console.ReadLine()?.Trim();
+                }
                 if (name.Equals("Back", StringComparison.OrdinalIgnoreCase))
                 {
                     break;
@@ -233,6 +244,130 @@ class Program
                 else
                 {
                     RemoveItem(name);
+                }
+            }
+        }
+    }
+    static void MostExpensiveItem()
+    {
+        if (cart.Count <= 0) return;
+
+        decimal highestPrice = 0;
+        string mostExpensiveItemName = "";
+        foreach (CartItem item in cart)
+        {
+            if (item.Price > highestPrice)
+            {
+                highestPrice = item.Price;
+                mostExpensiveItemName = item.Name;
+            }
+        }
+        System.Console.WriteLine($"Your most expensive item is {mostExpensiveItemName} @ {highestPrice:C}");
+    }
+    static void AverageOfCart()
+    {
+        if (cart.Count <= 0) return;
+
+        decimal counter = 0;
+        decimal total = 0;
+        foreach (CartItem item in cart)
+        {
+            counter += item.Quantity;
+            total += item.Price * item.Quantity;
+        }
+        System.Console.WriteLine($"The average item cost in your cart is {total / counter:C} ");
+    }
+    static void Checkout()
+    {
+        decimal discountedSubTotal = ComputeItemTotal() * student10;
+
+        if (cart.Count <= 0)
+        {
+            System.Console.WriteLine("Your cart is empty!");
+        }
+        else
+        {
+            foreach (CartItem item in cart)
+            {
+                System.Console.WriteLine($"You have {item.Quantity} x {item.Name} @ ${item.Price} each");
+            }
+            System.Console.WriteLine("==============================");
+            System.Console.WriteLine($"Cart Subtotal: {ComputeItemTotal():C}");
+            MostExpensiveItem();
+            AverageOfCart();
+            while (true)
+            {
+                string? discountCodeChoice = null;
+                if (!discountUsed)
+                {
+                    System.Console.Write("Please enter a discount code. (Or type \"No\" to skip.) ");
+                    discountCodeChoice = System.Console.ReadLine()?.Trim();
+                    System.Console.WriteLine("");
+                }
+                else
+                {
+                    discountCodeChoice = "No";
+                }
+
+                while (string.IsNullOrWhiteSpace(discountCodeChoice))
+                {
+                    System.Console.WriteLine("Discount code cannot be empty, please try again. ");
+                    discountCodeChoice = System.Console.ReadLine()?.Trim();
+                }
+
+                if (discountCodeChoice.Equals("Student10", StringComparison.OrdinalIgnoreCase))
+                {
+                    System.Console.WriteLine("Discount code applied!");
+                    System.Console.WriteLine($"Discounted Subtotal: {discountedSubTotal:C}");
+                    System.Console.WriteLine($"Total after tax: {discountedSubTotal + (discountedSubTotal * taxRate):C}");
+                    System.Console.WriteLine("");
+                }
+                else if (discountCodeChoice.Equals("No", StringComparison.OrdinalIgnoreCase))
+                {
+                    System.Console.WriteLine("No Discount code applied");
+                    System.Console.WriteLine($"Subtotal {ComputeItemTotal():C}");
+                    System.Console.WriteLine($"Total after tax: {ComputeItemTotal() + (ComputeItemTotal() * taxRate):C}");
+                    System.Console.WriteLine("");
+                }
+                else
+                {
+                    System.Console.WriteLine("Invalid discount code! Try again");
+                    continue;
+                }
+                while (true)
+                {
+                    System.Console.Write("Would you like to continue? (Please Type Yes to checkout or No to return to main menu.) ");
+                    string? finalizeCheckout = System.Console.ReadLine();
+
+                    while (string.IsNullOrWhiteSpace(finalizeCheckout))
+                    {
+                        System.Console.WriteLine("Input cannot be empty, please try again. ");
+                        finalizeCheckout = System.Console.ReadLine()?.Trim();
+                    }
+                    if (finalizeCheckout.Equals("No", StringComparison.OrdinalIgnoreCase))
+                    {
+                        System.Console.WriteLine("Returning to main menu");
+                        return;
+                    }
+                    else if (finalizeCheckout.Equals("Yes", StringComparison.OrdinalIgnoreCase))
+                    {
+                        System.Console.WriteLine("");
+                        System.Console.WriteLine("Checkout complete. Thank you for visiting Cool Beans Cafe. Come again soon! ");
+                        if (discountCodeChoice.Equals("Student10", StringComparison.OrdinalIgnoreCase))
+                        {
+                            discountUsed = true;
+                        }
+
+                        cart.Clear();
+                        File.WriteAllText(filepath, JsonSerializer.Serialize(cart));
+                        return;
+                    }
+                    else
+                    {
+                        System.Console.WriteLine("Please enter Yes or No. ");
+                        System.Console.WriteLine("");
+                        continue;
+                    }
                 }
             }
         }
